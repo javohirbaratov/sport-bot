@@ -20,7 +20,7 @@ class DevAdminSeeder extends Seeder
 
         User::query()->updateOrCreate(
             ['email' => env('DEV_ADMIN_EMAIL')],
-            ['name' => 'Test Admin', 'password' => Hash::make(env('DEV_ADMIN_PASSWORD')), 'email_verified_at' => now()],
+            ['name' => 'Test Admin', 'role' => 'super_admin', 'password' => Hash::make(env('DEV_ADMIN_PASSWORD')), 'email_verified_at' => now()],
         );
     }
 }

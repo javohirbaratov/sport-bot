@@ -3,15 +3,18 @@ import { NavUser } from '@/components/nav-user';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/react';
-import { ClipboardList, LayoutGrid, Trophy, Users, Video } from 'lucide-react';
+import { ClipboardList, Gavel, LayoutGrid, MapPin, MessageSquareWarning, Settings2, Users, Video } from 'lucide-react';
 import AppLogo from './app-logo';
 
 const mainNavItems: NavItem[] = [
     { title: 'Bosh sahifa', url: '/dashboard', icon: LayoutGrid },
-    { title: 'Natijalar (videolar)', url: '/submissions', icon: Video },
-    { title: 'Topshiriqlar', url: '/tasks', icon: ClipboardList },
-    { title: 'Sport turlari', url: '/sports', icon: Trophy },
-    { title: 'Ishtirokchilar', url: '/participants', icon: Users },
+    { title: 'Ishtirokchilar va reyting', url: '/participants', icon: Users },
+    { title: 'Videolar va baholar', url: '/submissions', icon: Video },
+    { title: 'Apellyatsiyalar', url: '/appeals', icon: MessageSquareWarning },
+    { title: 'Bosqich va topshiriqlar', url: '/stages', icon: ClipboardList },
+    { title: 'Hakamlar', url: '/judges', icon: Gavel },
+    { title: 'Hududlar', url: '/regions', icon: MapPin },
+    { title: 'Platforma sozlamalari', url: '/platform-settings', icon: Settings2 },
 ];
 
 export function AppSidebar() {

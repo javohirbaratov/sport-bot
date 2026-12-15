@@ -2,6 +2,7 @@ import { LucideIcon } from 'lucide-react';
 
 export interface Auth {
     user: User;
+    canSeePersonal: boolean;
 }
 
 export interface BreadcrumbItem {
@@ -43,6 +44,7 @@ export interface User {
 export interface Flash {
     success: string | null;
     error: string | null;
+    invite: { judge: string; code: string } | null;
 }
 
 export interface Paginated<T> {
@@ -56,51 +58,82 @@ export interface Paginated<T> {
     links: { url: string | null; label: string; active: boolean }[];
 }
 
-export interface Sport {
+export interface Option {
     id: number;
     name: string;
-    is_active: boolean;
-    position: number;
-    tasks_count?: number;
-    participants_count?: number;
 }
 
-export interface Task {
+export interface ParticipantRow {
     id: number;
-    sport_id: number;
-    title: string;
-    description: string;
-    position: number;
-    is_active: boolean;
-    submissions_count?: number;
-    sport?: { id: number; name: string } | null;
-}
-
-export type ParticipantStep = 'phone' | 'study_place' | 'sport' | 'task' | 'waiting';
-
-export interface ParticipantCard {
-    id: number;
-    name: string;
-    username: string | null;
-    telegram_id: number;
+    public_id: number | null;
+    display_id: string;
+    full_name: string | null;
     phone: string | null;
-    study_place: string | null;
-    sport: string | null;
-    step: ParticipantStep;
+    birth_year: number | null;
+    region: string | null;
+    school: string | null;
+    grade: number | null;
+    total_score: number;
     registered_at: string | null;
-    created_at: string | null;
+    step: string;
     submissions_count?: number;
 }
+
+export interface ParticipantProfile extends ParticipantRow {
+    last_name: string | null;
+    first_name: string | null;
+    patronymic: string | null;
+    address: string | null;
+    username: string | null;
+    telegram_id: number | null;
+    phone_verified_at: string | null;
+    created_at: string | null;
+}
+
+export type SubmissionStatus = 'pending' | 'scored' | 'returned';
 
 export interface SubmissionRow {
     id: number;
     created_at: string | null;
-    participant: {
-        id: number;
-        name: string;
-        username: string | null;
-        phone: string | null;
-        study_place: string | null;
-    };
-    task: { id: number; title: string; sport: string | null };
+    status: SubmissionStatus;
+    status_label: string;
+    final_score: number | null;
+    scores_count: number;
+    return_reason: string | null;
+    participant: { id: number; display_id: string };
+    task: { id: number; title: string; stage: string; stage_number: number };
+    scores: { judge: string; score: number; at: string | null }[];
+}
+
+export interface TaskItem {
+    id: number;
+    stage_id: number;
+    title: string;
+    description: string;
+    position: number;
+    is_active: boolean;
+    submissions_count: number;
+    sample_video_url: string | null;
+}
+
+export interface StageItem {
+    id: number;
+    number: number;
+    title: string;
+    description: string | null;
+    is_open: boolean;
+    tasks: TaskItem[];
+}
+
+export interface AppealRow {
+    id: number;
+    participant: { id: number; display_id: string };
+    message: string;
+    status: 'new' | 'answered' | 'closed';
+    answer: string | null;
+    answered_by: string | null;
+    answered_at: string | null;
+    due_at: string;
+    overdue: boolean;
+    created_at: string | null;
 }

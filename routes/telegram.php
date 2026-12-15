@@ -6,12 +6,15 @@ use App\Telegram\BotFlow;
 use SergiX44\Nutgram\Nutgram;
 
 /*
-| Telegram bot handlerlari. Butun ssenariy App\Telegram\BotFlow ichida.
+| O'quvchilar boti handlerlari. Butun ssenariy App\Telegram\BotFlow ichida.
+| (Hakamlar boti alohida: routes/judge-telegram.php)
 */
 
-$bot->onCommand('start', [BotFlow::class, 'handleMessage'])->description('Boshlash / joriy topshiriq');
+$bot->onCommand('start', [BotFlow::class, 'handleMessage'])->description('Boshlash / asosiy menyu');
 
-$bot->onCallbackQueryData('sport:{id}', [BotFlow::class, 'handleSportChoice']);
+$bot->onCallbackQueryData('region:{id}', [BotFlow::class, 'handleRegionChoice']);
+$bot->onCallbackQueryData('grade:{grade}', [BotFlow::class, 'handleGradeChoice']);
+$bot->onCallbackQueryData('appeal:write', [BotFlow::class, 'handleAppealWrite']);
 
 $bot->onMessage([BotFlow::class, 'handleMessage']);
 

@@ -2,78 +2,90 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\ParticipantsExport;
 use App\Http\Controllers\Controller;
+use App\Http\Presenters\ParticipantPresenter;
+use App\Models\ActivityLog;
 use App\Models\Participant;
-use App\Models\Sport;
+use App\Models\Region;
 use App\Models\Submission;
+use App\Queries\ParticipantQuery;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ParticipantController extends Controller
 {
     public function index(Request $request): Response
     {
-        $filters = [
-            'sport' => $request->integer('sport') ?: null,
-            'search' => trim((string) $request->string('search')) ?: null,
-        ];
-
-        $participants = Participant::query()
-            ->with('sport:id,name')
-            ->withCount('submissions')
-            ->when($filters['sport'], fn ($q, $id) => $q->where('sport_id', $id))
-            ->when($filters['search'], fn ($q, $term) => $q->where(fn ($p) => $p
-                ->where('first_name', 'like', "%{$term}%")
-                ->orWhere('last_name', 'like', "%{$term}%")
-                ->orWhere('username', 'like', "%{$term}%")
-                ->orWhere('phone', 'like', "%{$term}%")
-                ->orWhere('study_place', 'like', "%{$term}%")))
-            ->latest()
-            ->paginate(20)
-            ->withQueryString()
-            ->through(fn (Participant $p) => [
-                ...self::card($p),
-                'submissions_count' => $p->submissions_count,
-            ]);
+        $filters = ParticipantQuery::filters($request);
+        $user = $request->user();
 
         return Inertia::render('participants/index', [
-            'participants' => $participants,
-            'sports' => Sport::query()->ordered()->get(['id', 'name']),
+            'participants' => ParticipantQuery::build($filters, $user)
+                ->withCount('submissions')
+                ->paginate(25)
+                ->withQueryString()
+                ->through(fn (Participant $p) => [
+                    ...ParticipantPresenter::row($p, $user),
+                    'submissions_count' => $p->submissions_count,
+                ]),
+            'regions' => Region::query()->ordered()->get(['id', 'name']),
             'filters' => $filters,
+            'canSeePersonal' => $user->canSeePersonalData(),
         ]);
     }
 
-    public function show(Participant $participant): Response
+    public function show(Request $request, Participant $participant): Response
     {
-        $participant->load('sport:id,name');
+        $user = $request->user();
+        $participant->load('region:id,name');
+
+        if ($user->canSeePersonalData()) {
+            ActivityLog::record('user', $user->id, 'viewed_personal_data', $participant);
+        }
 
         return Inertia::render('participants/show', [
-            'participant' => self::card($participant),
+            'participant' => ParticipantPresenter::profile($participant, $user),
             'submissions' => $participant->submissions()
-                ->with(['participant', 'task:id,title,sport_id', 'task.sport:id,name'])
-                ->latest()
+                ->with(['task.stage', 'scores.judge:id,name'])
                 ->get()
-                ->map(fn (Submission $s) => SubmissionController::row($s)),
+                ->sortBy(fn (Submission $s) => [$s->task->stage->number, $s->task->position])
+                ->values()
+                ->map(fn (Submission $s) => SubmissionController::row($s, $user)),
+            'appeals' => $participant->appeals()->latest()->get()->map(fn ($a) => AppealController::row($a, $user)),
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public static function card(Participant $p): array
+    public function exportExcel(Request $request): StreamedResponse
     {
-        return [
-            'id' => $p->id,
-            'name' => $p->fullName(),
-            'username' => $p->username,
-            'telegram_id' => $p->telegram_id,
-            'phone' => $p->phone,
-            'study_place' => $p->study_place,
-            'sport' => $p->sport?->name,
-            'step' => $p->step->value,
-            'registered_at' => $p->registered_at?->toIso8601String(),
-            'created_at' => $p->created_at?->toIso8601String(),
-        ];
+        $user = $request->user();
+        $query = ParticipantQuery::build(ParticipantQuery::filters($request), $user);
+        ActivityLog::record('user', $user->id, 'exported_participants', null, ['format' => 'xlsx']);
+
+        return (new ParticipantsExport($query, $user))->download('ishtirokchilar-'.now()->format('Y-m-d').'.xlsx');
+    }
+
+    public function exportPdf(Request $request): \Illuminate\Http\Response
+    {
+        $user = $request->user();
+        $filters = ParticipantQuery::filters($request);
+        $filters['sort'] = 'score';
+        ActivityLog::record('user', $user->id, 'exported_participants', null, ['format' => 'pdf']);
+
+        $rows = ParticipantQuery::build($filters, $user)->limit(100)->get()
+            ->map(fn (Participant $p) => ParticipantPresenter::row($p, $user));
+
+        return Pdf::loadView('pdf.rating', [
+            'rows' => $rows,
+            'showNames' => $user->canSeePersonalData(),
+            'filters' => array_filter([
+                'Hudud' => $filters['region'] ? Region::query()->find($filters['region'])?->name : null,
+                'Maktab' => $filters['school'],
+                'Sinf' => $filters['grade'] ? $filters['grade'].'-sinf' : null,
+            ]),
+        ])->setPaper('a4', 'landscape')->download('top-reyting-'.now()->format('Y-m-d').'.pdf');
     }
 }

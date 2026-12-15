@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 
 use function Laravel\Prompts\password;
+use function Laravel\Prompts\select;
 use function Laravel\Prompts\text;
 
 Artisan::command('admin:create', function () {
@@ -14,14 +15,34 @@ Artisan::command('admin:create', function () {
         User::query()->where('email', $v)->exists() => 'Bu email band',
         default => null,
     });
+    $role = select('Rol', [
+        'super_admin' => "Bosh admin (ishtirokchilarning F.I.Sh. va shaxsiy ma'lumotlarini ko'radi)",
+        'admin' => "Admin (faqat ID raqamlarni ko'radi)",
+    ]);
     $pass = password('Parol (kamida 8 belgi)', required: true, validate: fn (string $v) => strlen($v) < 8 ? 'Kamida 8 belgi' : null);
 
     User::query()->create([
         'name' => $name,
         'email' => $email,
+        'role' => $role,
         'password' => Hash::make($pass),
         'email_verified_at' => now(),
     ]);
 
-    $this->info("Admin yaratildi: {$email}");
+    $this->info("Admin yaratildi: {$email}. Birinchi kirishda 2FA (Google Authenticator) sozlanadi.");
 })->purpose('Admin panel uchun foydalanuvchi yaratish');
+
+Artisan::command('admin:reset-2fa {email}', function (string $email) {
+    $user = User::query()->where('email', $email)->first();
+
+    if ($user === null) {
+        $this->error('Bunday admin topilmadi.');
+
+        return 1;
+    }
+
+    $user->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null])->save();
+    $this->info("{$email}: 2FA o'chirildi. Keyingi kirishda qayta sozlanadi.");
+
+    return 0;
+})->purpose('Telefonini yo\'qotgan admin uchun 2FA ni qayta sozlash');

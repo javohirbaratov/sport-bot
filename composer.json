@@ -10,10 +10,14 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
+        "bacon/bacon-qr-code": "^3.1",
+        "barryvdh/laravel-dompdf": "^3.1",
         "inertiajs/inertia-laravel": "^2.0",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
         "nutgram/laravel": "^1.8",
+        "openspout/openspout": "^5.3",
+        "pragmarx/google2fa": "^9.1",
         "tightenco/ziggy": "^2.4"
     },
     "require-dev": {
@@ -55,7 +59,7 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
-            "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74,#86efac\" \"php artisan serve\" \"php artisan queue:listen --tries=3\" \"php artisan pail --timeout=0\" \"npm run dev\" \"bash bin/bot-polling.sh\" --names=server,queue,logs,vite,bot"
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74,#86efac,#f9a8d4\" \"php artisan serve\" \"php artisan queue:listen --tries=3\" \"php artisan pail --timeout=0\" \"npm run dev\" \"bash bin/bot-polling.sh\" \"bash bin/bot-polling.sh judge\" --names=server,queue,logs,vite,bot,judge"
         ]
     },
     "extra": {

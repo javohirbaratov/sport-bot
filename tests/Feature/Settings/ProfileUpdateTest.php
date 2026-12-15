@@ -15,7 +15,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this
-            ->actingAs($user)
+            ->actingAsAdmin($user)
             ->get('/settings/profile');
 
         $response->assertOk();
@@ -26,7 +26,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this
-            ->actingAs($user)
+            ->actingAsAdmin($user)
             ->patch('/settings/profile', [
                 'name' => 'Test User',
                 'email' => 'test@example.com',
@@ -48,7 +48,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this
-            ->actingAs($user)
+            ->actingAsAdmin($user)
             ->patch('/settings/profile', [
                 'name' => 'Test User',
                 'email' => $user->email,
@@ -66,7 +66,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this
-            ->actingAs($user)
+            ->actingAsAdmin($user)
             ->delete('/settings/profile', [
                 'password' => 'password',
             ]);
@@ -84,7 +84,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this
-            ->actingAs($user)
+            ->actingAsAdmin($user)
             ->from('/settings/profile')
             ->delete('/settings/profile', [
                 'password' => 'wrong-password',

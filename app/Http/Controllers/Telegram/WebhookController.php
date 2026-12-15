@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Telegram;
 
 use App\Http\Controllers\Controller;
+use App\Telegram\Judge\JudgeBot;
 use SergiX44\Nutgram\Nutgram;
 
 class WebhookController extends Controller
@@ -14,5 +15,13 @@ class WebhookController extends Controller
     public function __invoke(Nutgram $bot): void
     {
         $bot->run();
+    }
+
+    /**
+     * Hakamlar boti webhooki: php artisan judge-bot:run --set-webhook=https://domen/telegram/judge-webhook
+     */
+    public function judge(): void
+    {
+        app(JudgeBot::BINDING)->run();
     }
 }

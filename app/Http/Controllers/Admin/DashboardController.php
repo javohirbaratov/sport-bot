@@ -2,48 +2,55 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AppealStatus;
+use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Presenters\ParticipantPresenter;
+use App\Models\Appeal;
 use App\Models\Participant;
-use App\Models\Sport;
+use App\Models\Region;
 use App\Models\Submission;
-use App\Models\Task;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(): Response
+    public function __invoke(Request $request): Response
     {
+        $registered = Participant::query()->whereNotNull('registered_at');
+
+        $byRegion = Region::query()->ordered()
+            ->leftJoin('participants', fn ($j) => $j->on('participants.region_id', '=', 'regions.id')->whereNotNull('participants.registered_at'))
+            ->groupBy('regions.id', 'regions.name', 'regions.type', 'regions.position')
+            ->get([
+                'regions.id', 'regions.name', 'regions.type',
+                DB::raw('count(participants.id) as participants'),
+                DB::raw('coalesce(round(avg(participants.total_score), 2), 0) as avg_score'),
+            ]);
+
+        $byGrade = (clone $registered)->whereNotNull('grade')
+            ->groupBy('grade')->orderBy('grade')
+            ->get(['grade', DB::raw('count(*) as participants')]);
+
         return Inertia::render('dashboard', [
             'stats' => [
-                'participants' => Participant::query()->whereNotNull('registered_at')->count(),
-                'unfinished_registrations' => Participant::query()->whereNull('registered_at')->count(),
-                'submissions' => Submission::query()->count(),
-                'submissions_today' => Submission::query()->where('created_at', '>=', today())->count(),
-                'active_tasks' => Task::query()->active()->count(),
+                'participants' => (clone $registered)->count(),
+                'registering' => Participant::query()->whereNull('registered_at')->count(),
+                'registered_today' => (clone $registered)->where('registered_at', '>=', today())->count(),
+                'videos' => Submission::query()->count(),
+                'pending' => Submission::query()->where('status', SubmissionStatus::Pending)->count(),
+                'scored' => Submission::query()->where('status', SubmissionStatus::Scored)->count(),
+                'appeals_new' => Appeal::query()->where('status', AppealStatus::New)->count(),
+                'appeals_overdue' => Appeal::query()->where('status', AppealStatus::New)->where('due_at', '<', now())->count(),
             ],
-            'sports' => Sport::query()->ordered()
-                ->withCount([
-                    'participants as participants_count' => fn ($q) => $q->whereNotNull('registered_at'),
-                    'tasks as tasks_count' => fn ($q) => $q->active(),
-                ])
-                ->get(['id', 'name', 'is_active'])
-                ->map(fn (Sport $sport) => [
-                    'id' => $sport->id,
-                    'name' => $sport->name,
-                    'is_active' => $sport->is_active,
-                    'participants_count' => $sport->participants_count,
-                    'tasks_count' => $sport->tasks_count,
-                    'submissions_count' => Submission::query()
-                        ->whereHas('task', fn ($q) => $q->where('sport_id', $sport->id))
-                        ->count(),
-                ]),
-            'latest' => Submission::query()
-                ->with(['participant:id,first_name,last_name,username,telegram_id', 'task:id,title,sport_id', 'task.sport:id,name'])
-                ->latest()
-                ->limit(8)
-                ->get()
-                ->map(fn (Submission $s) => SubmissionController::row($s)),
+            'byRegion' => $byRegion,
+            'byGrade' => $byGrade,
+            'top' => Participant::query()->with('region:id,name')->whereNotNull('registered_at')
+                ->where('total_score', '>', 0)
+                ->orderByDesc('total_score')->orderBy('public_id')->limit(10)->get()
+                ->map(fn (Participant $p) => ParticipantPresenter::row($p, $request->user())),
         ]);
     }
 }
