@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Judge;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -42,6 +43,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
+            'pendingJudges' => fn () => $request->user() ? Judge::query()->pending()->count() : 0,
             'auth' => [
                 'user' => $request->user()?->only(['id', 'name', 'email', 'role']),
                 'canSeePersonal' => (bool) $request->user()?->canSeePersonalData(),
@@ -49,7 +51,6 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
-                'invite' => fn () => $request->session()->get('invite'),
             ],
         ]);
     }

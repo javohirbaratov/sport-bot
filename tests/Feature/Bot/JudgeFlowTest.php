@@ -65,27 +65,45 @@ class JudgeFlowTest extends TestCase
     private function judge(int $telegramId, string $name = 'Hakam'): Judge
     {
         $j = Judge::query()->create(['name' => $name]);
-        $j->forceFill(['telegram_id' => $telegramId, 'chat_id' => $telegramId, 'joined_at' => now()])->save();
+        $j->forceFill(['telegram_id' => $telegramId, 'chat_id' => $telegramId, 'joined_at' => now(), 'approved_at' => now()])->save();
 
         return $j;
     }
 
-    public function test_judge_joins_with_one_time_code(): void
+    public function test_judge_registers_with_phone_and_waits_for_approval(): void
     {
-        $judge = Judge::query()->create(['name' => 'Karimov']);
-        $code = $judge->issueInviteCode();
-
         $this->as(700);
-        $this->bot->hearText('NOTO-GRI1')->reply();
-        $this->assertNull($judge->fresh()->telegram_id);
 
-        $this->bot->hearText(strtolower($code))->reply();
-        $this->assertSame(700, $judge->fresh()->telegram_id);
+        $this->bot->hearText('/start')->reply();
+        $this->assertSame(0, Judge::query()->count());
+        // Ishtirokchi anketasi hakamlar botida so'ralmasligi kerak
+        $this->assertSame(0, Participant::query()->count());
 
-        // Kod ikkinchi marta ishlamaydi
+        // Birovning raqami qabul qilinmaydi
+        $this->bot->hearMessage(['contact' => ['phone_number' => '+998901112233', 'first_name' => 'Boshqa', 'user_id' => 999]])->reply();
+        $this->assertSame(0, Judge::query()->count());
+
+        $this->bot->hearMessage(['contact' => ['phone_number' => '998901112233', 'first_name' => 'Hakam', 'user_id' => 700]])->reply();
+        $judge = Judge::query()->sole();
+        $this->assertSame('998901112233', $judge->phone);
+        $this->assertFalse($judge->isApproved());
+
+        // Tasdiqlanmagan hakam video ololmaydi va baho qo'yolmaydi
+        $s = $this->submission();
+        $this->bot->hearText('▶️ Keyingi video')->reply();
+        $this->assertNull($s->fresh()->locked_by_judge_id);
+        $this->assertSame('forbidden', app(ScoringService::class)->score($judge, $s->id, 5));
+
+        $judge->forceFill(['approved_at' => now()])->save();
+        $this->assertSame($s->id, app(ScoringService::class)->next($judge->fresh())?->id);
+    }
+
+    public function test_participant_handlers_are_not_loaded_on_judge_bot(): void
+    {
         $this->as(701);
-        $this->bot->hearText($code)->reply();
-        $this->assertSame(0, Judge::query()->where('telegram_id', 701)->count());
+        $this->bot->hearText('Valiyev Ali Akmal')->reply();
+
+        $this->assertSame(0, Participant::query()->count());
     }
 
     public function test_video_card_shows_only_public_id(): void

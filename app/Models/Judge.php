@@ -2,22 +2,25 @@
 
 namespace App\Models;
 
-use App\Support\BlindIndex;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
+/**
+ * Hakam (komissiya a'zosi). Botga telefon raqami bilan o'zi so'rov yuboradi,
+ * admin tasdiqlagandan keyingina baholay oladi.
+ */
 class Judge extends Model
 {
     protected $fillable = ['name', 'is_active'];
 
-    protected $hidden = ['invite_code_hash'];
+    protected $attributes = ['is_active' => true];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'approved_at' => 'datetime',
             'joined_at' => 'datetime',
             'last_active_at' => 'datetime',
         ];
@@ -30,25 +33,22 @@ class Judge extends Model
 
     public function scopeActive(Builder $q): void
     {
-        $q->where('is_active', true);
+        $q->where('is_active', true)->whereNotNull('approved_at');
     }
 
-    /**
-     * Yangi bir martalik ulanish kodini yaratadi. Kodning o'zi faqat bir marta
-     * (yaratilganda) ko'rsatiladi, bazada faqat hash saqlanadi.
-     */
-    public function issueInviteCode(): string
+    public function scopePending(Builder $q): void
     {
-        $code = strtoupper(Str::random(4).'-'.Str::random(4));
-        $this->forceFill(['invite_code_hash' => BlindIndex::hash($code)])->save();
-
-        return $code;
+        $q->whereNull('approved_at');
     }
 
-    public static function findByInviteCode(string $code): ?self
+    public function isApproved(): bool
     {
-        $code = strtoupper(trim($code));
+        return $this->approved_at !== null;
+    }
 
-        return $code === '' ? null : static::query()->where('invite_code_hash', BlindIndex::hash($code))->first();
+    /** Video olish va baho qo'yish huquqi. */
+    public function canJudge(): bool
+    {
+        return $this->isApproved() && $this->is_active;
     }
 }

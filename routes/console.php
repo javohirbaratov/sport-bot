@@ -1,8 +1,12 @@
 <?php
 
 use App\Models\User;
+use App\Reports\DailyReportBuilder;
+use App\Support\Settings;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schedule;
 
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\select;
@@ -46,3 +50,18 @@ Artisan::command('admin:reset-2fa {email}', function (string $email) {
 
     return 0;
 })->purpose('Telefonini yo\'qotgan admin uchun 2FA ni qayta sozlash');
+
+Artisan::command('reports:daily {--date= : Sana (YYYY-MM-DD), standart — bugun} {--no-send : Telegram\'ga yubormaslik}', function (DailyReportBuilder $builder) {
+    $day = $this->option('date') ? Carbon::parse($this->option('date')) : now();
+    $report = $builder->build($day);
+    $this->info("Hisobot tayyor: {$report->file_path} (jami {$report->totals['total']} ta)");
+
+    if (! $this->option('no-send')) {
+        $this->line($builder->send($report) ? "Telegram'ga yuborildi." : "Telegram'ga yuborilmadi (chat sozlanmagan yoki xato).");
+    }
+})->purpose('Kunlik statistika hisobotini tayyorlash va yuborish');
+
+// Har kuni sozlamalardagi soatda (standart 20:00). Serverda: * * * * * php artisan schedule:run
+Schedule::command('reports:daily')
+    ->dailyAt(rescue(fn () => (string) Settings::get('report_time'), '20:00', false) ?: '20:00')
+    ->withoutOverlapping();

@@ -112,6 +112,11 @@ return [
     |
     */
 
+    /*
+    | Admin panel 2FA. Faqat APP_ENV=local da o'chirish mumkin (production'da doim yoqiq).
+    */
+    'two_factor_enabled' => env('TWO_FACTOR_ENABLED', true),
+
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
 ];

@@ -19,6 +19,9 @@ class Settings
         // Apellyatsiya bo'limida ko'rsatiladigan mas'ul adminlar (@username)
         'contact_usernames' => [],
         'appeal_text' => "Sizni baholagan komissiya faoliyatida adolatsizlik his qildingizmi, marhamat bizga aloqaga chiqing yoki xabar qoldiring, Sizning murojaatingizni 3 ish kunida ko'rib chiqamiz va izoh beramiz.",
+        // Kunlik hisobot: soat (HH:MM) va Telegram chat ID (bo'sh — faqat admin paneldagi arxiv)
+        'report_time' => '20:00',
+        'report_chat_id' => '',
         'welcome_text' => "Maktab o'quvchilari orasidan iqtidorli futbolchilarni saralash platformasiga xush kelibsiz!\n\nRo'yxatdan o'ting, 3 bosqichdagi futbol topshiriqlarini bajarib videoga oling va komissiya bahosini oling.",
     ];
 

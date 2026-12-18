@@ -35,7 +35,7 @@ export default function Dashboard({ stats, byRegion, byGrade, top }: Props) {
 
     const cards = [
         { label: 'Ishtirokchilar', value: stats.participants, hint: `Bugun: +${stats.registered_today}`, icon: Users, href: '/participants' },
-        { label: "Ro'yxatdan o'tmoqda", value: stats.registering, hint: 'SMS tasdiqlanmagan', icon: UserPlus },
+        { label: "Ro'yxatdan o'tmoqda", value: stats.registering, hint: "Anketani to'ldirmoqda", icon: UserPlus },
         {
             label: 'Baholanmagan videolar',
             value: stats.pending,

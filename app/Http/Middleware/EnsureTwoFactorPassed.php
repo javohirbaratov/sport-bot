@@ -14,11 +14,20 @@ class EnsureTwoFactorPassed
 {
     public const SESSION_KEY = 'two_factor_passed';
 
+    /**
+     * 2FA faqat lokal muhitda (APP_ENV=local) va TWO_FACTOR_ENABLED=false bo'lsa o'chadi.
+     * Production'da sozlamadan qat'i nazar har doim majburiy.
+     */
+    public static function enabled(): bool
+    {
+        return ! app()->isLocal() || (bool) config('auth.two_factor_enabled', true);
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
-        if ($user === null) {
+        if ($user === null || ! self::enabled()) {
             return $next($request);
         }
 

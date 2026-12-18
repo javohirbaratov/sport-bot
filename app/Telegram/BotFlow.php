@@ -2,17 +2,20 @@
 
 namespace App\Telegram;
 
+use App\Enums\Gender;
 use App\Enums\ParticipantStep;
 use App\Enums\SubmissionStatus;
+use App\Jobs\DownloadParticipantPhoto;
 use App\Jobs\DownloadSubmissionVideo;
 use App\Models\ActivityLog;
 use App\Models\Appeal;
+use App\Models\Mahalla;
 use App\Models\Participant;
 use App\Models\Region;
 use App\Models\Stage;
 use App\Models\Submission;
-use App\Services\PhoneVerification;
 use App\Services\TaskDelivery;
+use App\Support\AgeGroup;
 use App\Support\BusinessDays;
 use App\Support\Phone;
 use App\Support\Settings;
@@ -36,7 +39,6 @@ class BotFlow
 
     public function __construct(
         private Nutgram $bot,
-        private PhoneVerification $verification,
         private TaskDelivery $tasks,
     ) {}
 
@@ -82,9 +84,133 @@ class BotFlow
             return;
         }
 
-        $p->update(['region_id' => $region->id, 'step' => ParticipantStep::Address]);
+        $p->update(['region_id' => $region->id, 'mahalla_id' => null, 'mahalla_name' => null, 'step' => ParticipantStep::Mahalla]);
         $this->markChosen($bot, '📍 Hudud: <b>'.e($region->name).'</b>');
+        $this->askMahalla($p);
+    }
+
+    public function handleGenderChoice(Nutgram $bot, string $value): void
+    {
+        $bot->answerCallbackQuery();
+        $p = $this->participant();
+        $gender = Gender::tryFrom($value);
+
+        if ($p === null || $p->step !== ParticipantStep::Gender || $gender === null) {
+            return;
+        }
+
+        $p->update(['gender' => $gender, 'step' => ParticipantStep::Region]);
+        $this->markChosen($bot, '🧒 Jinsi: <b>'.$gender->label().'</b>');
+        $this->askRegion($p);
+    }
+
+    /** Mahalla ro'yxatining boshqa sahifasi (xabar tahrirlanadi). */
+    public function handleMahallaPage(Nutgram $bot, string $page): void
+    {
+        $bot->answerCallbackQuery();
+        $p = $this->participant();
+        $message = $bot->callbackQuery()?->message;
+
+        if ($p === null || $p->step !== ParticipantStep::Mahalla || $p->region === null || $message === null) {
+            return;
+        }
+
+        $bot->editMessageReplyMarkup(chat_id: $message->chat->id, message_id: $message->message_id, reply_markup: Keyboards::mahallas($p->region, (int) $page));
+    }
+
+    public function handleMahallaChoice(Nutgram $bot, string $id): void
+    {
+        $bot->answerCallbackQuery();
+        $p = $this->participant();
+
+        if ($p === null || $p->step !== ParticipantStep::Mahalla) {
+            return;
+        }
+
+        if ($id === 'other') {
+            $p->update(['step' => ParticipantStep::MahallaOther]);
+            $this->markChosen($bot, "📍 Mahalla: ro'yxatda yo'q");
+            $this->say($p, "Mahallangiz nomini yozing.\n\n<i>Masalan: Bog'ishamol</i>");
+
+            return;
+        }
+
+        $mahalla = Mahalla::query()->active()->where('region_id', $p->region_id)->find((int) $id);
+        if ($mahalla === null) {
+            $this->askMahalla($p);
+
+            return;
+        }
+
+        $this->chooseMahalla($p, $mahalla);
+        $this->markChosen($bot, '🏘 Mahalla: <b>'.e($mahalla->name).'</b>');
         $this->askAddress($p);
+    }
+
+    public function handleFootballClubChoice(Nutgram $bot, string $answer): void
+    {
+        $bot->answerCallbackQuery();
+        $p = $this->participant();
+
+        if ($p === null || $p->step !== ParticipantStep::FootballClub || ! in_array($answer, ['yes', 'no'], true)) {
+            return;
+        }
+
+        $this->markChosen($bot, '⚽ Futbol to\'garagi: <b>'.($answer === 'yes' ? 'Ha' : 'Yo\'q').'</b>');
+
+        if ($answer === 'yes') {
+            $p->update(['attends_football_club' => true, 'step' => ParticipantStep::FootballClubName]);
+            $this->say($p, "Qaysi <b>futbol to'garagi yoki maktabiga</b> borasiz? Nomini yozing.\n\n<i>Masalan: «Dinamo» bolalar futbol maktabi</i>");
+
+            return;
+        }
+
+        $p->update(['attends_football_club' => false, 'football_club' => null, 'step' => ParticipantStep::Disability]);
+        $this->askDisability($p);
+    }
+
+    public function handleDisabilityChoice(Nutgram $bot, string $answer): void
+    {
+        $bot->answerCallbackQuery();
+        $p = $this->participant();
+
+        if ($p === null || $p->step !== ParticipantStep::Disability || ! in_array($answer, ['yes', 'no'], true)) {
+            return;
+        }
+
+        $this->markChosen($bot, '♿ Nogironlik: <b>'.($answer === 'yes' ? 'Ha' : 'Yo\'q').'</b>');
+
+        if ($answer === 'yes') {
+            $p->update(['has_disability' => true, 'step' => ParticipantStep::DisabilityType]);
+            $this->say($p, 'Nogironlik <b>turini</b> tanlang:', Keyboards::disabilityTypes());
+
+            return;
+        }
+
+        $p->update(['has_disability' => false, 'disability_type' => null, 'step' => ParticipantStep::Photo]);
+        $this->askPhoto($p);
+    }
+
+    public function handleDisabilityType(Nutgram $bot, string $index): void
+    {
+        $bot->answerCallbackQuery();
+        $p = $this->participant();
+        $type = Keyboards::DISABILITY_TYPES[(int) $index] ?? null;
+
+        if ($p === null || $p->step !== ParticipantStep::DisabilityType || $type === null) {
+            return;
+        }
+
+        if ($type === 'Boshqa') {
+            $this->markChosen($bot, '♿ Nogironlik turi: <b>Boshqa</b>');
+            $this->say($p, 'Nogironlik turini qisqacha yozing.');
+
+            return;
+        }
+
+        $this->markChosen($bot, '♿ Nogironlik turi: <b>'.e($type).'</b>');
+        $p->update(['disability_type' => $type, 'step' => ParticipantStep::Photo]);
+        $this->askPhoto($p);
     }
 
     public function handleGradeChoice(Nutgram $bot, string $grade): void
@@ -93,13 +219,13 @@ class BotFlow
         $p = $this->participant();
         $grade = (int) $grade;
 
-        if ($p === null || $p->step !== ParticipantStep::Grade || $grade < 1 || $grade > 11) {
+        if ($p === null || $p->step !== ParticipantStep::Grade || $grade < 1 || $grade > AgeGroup::MAX_GRADE) {
             return;
         }
 
-        $p->update(['grade' => $grade, 'step' => ParticipantStep::Phone]);
+        $p->update(['grade' => $grade, 'step' => ParticipantStep::FootballClub]);
         $this->markChosen($bot, "🎒 Sinf: <b>{$grade}-sinf</b>");
-        $this->askPhone($p);
+        $this->askFootballClub($p);
     }
 
     public function handleAppealWrite(Nutgram $bot): void
@@ -152,12 +278,21 @@ class BotFlow
         match ($p->step) {
             ParticipantStep::FullName => $this->receiveFullName($p, $text),
             ParticipantStep::BirthYear => $this->receiveBirthYear($p, $text),
+            ParticipantStep::Gender => $this->askGender($p),
             ParticipantStep::Region => $this->askRegion($p),
+            ParticipantStep::Mahalla => $this->receiveMahallaSearch($p, $text),
+            ParticipantStep::MahallaOther => $this->receiveMahallaOther($p, $text),
             ParticipantStep::Address => $this->receiveAddress($p, $text),
             ParticipantStep::School => $this->receiveSchool($p, $text),
             ParticipantStep::Grade => $this->askGrade($p),
+            ParticipantStep::FootballClub => $this->askFootballClub($p),
+            ParticipantStep::FootballClubName => $this->receiveFootballClubName($p, $text),
+            ParticipantStep::Disability => $this->askDisability($p),
+            ParticipantStep::DisabilityType => $this->receiveDisabilityType($p, $text),
+            ParticipantStep::Photo => $this->receivePhoto($p, $message),
             ParticipantStep::Phone => $this->receivePhone($p, $message),
-            ParticipantStep::SmsCode => $this->receiveSmsCode($p, $text),
+            // Eski SMS qadamida qolganlar (SMS olib tashlangan): raqam bor bo'lsa — yakunlash
+            ParticipantStep::SmsCode => $p->phone ? $this->completeRegistration($p) : $this->receivePhone($p, $message),
             default => null,
         };
     }
@@ -167,19 +302,26 @@ class BotFlow
         match ($p->step) {
             ParticipantStep::FullName => $this->askFullName($p),
             ParticipantStep::BirthYear => $this->askBirthYear($p),
+            ParticipantStep::Gender => $this->askGender($p),
             ParticipantStep::Region => $this->askRegion($p),
+            ParticipantStep::Mahalla => $this->askMahalla($p),
+            ParticipantStep::MahallaOther => $this->say($p, 'Mahallangiz nomini yozing.'),
             ParticipantStep::Address => $this->askAddress($p),
             ParticipantStep::School => $this->askSchool($p),
             ParticipantStep::Grade => $this->askGrade($p),
+            ParticipantStep::FootballClub => $this->askFootballClub($p),
+            ParticipantStep::FootballClubName => $this->say($p, "Futbol to'garagi yoki maktabingiz nomini yozing."),
+            ParticipantStep::Disability => $this->askDisability($p),
+            ParticipantStep::DisabilityType => $this->say($p, 'Nogironlik <b>turini</b> tanlang yoki yozing:', Keyboards::disabilityTypes()),
+            ParticipantStep::Photo => $this->askPhoto($p),
             ParticipantStep::Phone => $this->askPhone($p),
-            ParticipantStep::SmsCode => $this->say($p, '📩 Telefoningizga yuborilgan 5 xonali kodni kiriting.', Keyboards::smsCode()),
             default => null,
         };
     }
 
     private function askFullName(Participant $p): void
     {
-        $this->say($p, "1️⃣ <b>Familiya, ism va otangizning ismini</b> yozing.\n\n<i>Masalan: Valiyev Ali Akmal o'g'li</i>", Keyboards::remove());
+        $this->say($p, "<b>1/12.</b> <b>Familiya, ism va otangizning ismini</b> yozing.\n\n<i>Masalan: Valiyev Ali Akmal o'g'li</i>", Keyboards::remove());
     }
 
     private function receiveFullName(Participant $p, string $text): void
@@ -208,7 +350,7 @@ class BotFlow
 
     private function askBirthYear(Participant $p): void
     {
-        $this->say($p, "2️⃣ <b>Tug'ilgan yilingizni</b> yozing.\n\n<i>Masalan: 2012</i>");
+        $this->say($p, "<b>2/12.</b> <b>Tug'ilgan yilingizni</b> yozing.\n\n<i>Masalan: 2012</i>");
     }
 
     private function receiveBirthYear(Participant $p, string $text): void
@@ -222,8 +364,13 @@ class BotFlow
             return;
         }
 
-        $p->update(['birth_year' => $year, 'step' => ParticipantStep::Region]);
-        $this->askRegion($p);
+        $p->update(['birth_year' => $year, 'step' => ParticipantStep::Gender]);
+        $this->askGender($p);
+    }
+
+    private function askGender(Participant $p): void
+    {
+        $this->say($p, '<b>3/12.</b> <b>Jinsingizni</b> tanlang:', Keyboards::gender());
     }
 
     private function askRegion(Participant $p): void
@@ -236,12 +383,94 @@ class BotFlow
             return;
         }
 
-        $this->say($p, '3️⃣ <b>Hududingizni</b> tanlang:', $keyboard);
+        $this->say($p, '<b>4/12.</b> <b>Tuman yoki shahringizni</b> tanlang:', $keyboard);
+    }
+
+    private function askMahalla(Participant $p): void
+    {
+        $region = $p->region;
+
+        if ($region === null) {
+            $p->update(['step' => ParticipantStep::Region]);
+            $this->askRegion($p);
+
+            return;
+        }
+
+        if (! $region->mahallas()->active()->exists()) {
+            $p->update(['step' => ParticipantStep::MahallaOther]);
+            $this->say($p, "<b>5/12.</b> <b>Mahallangiz nomini</b> yozing.\n\n<i>Masalan: Bog'ishamol</i>");
+
+            return;
+        }
+
+        $this->say(
+            $p,
+            "<b>5/12.</b> <b>Mahallangizni</b> tanlang.\n\n🔎 Tezroq topish uchun mahalla nomining bir qismini yozing. <i>Masalan: Navoiy</i>",
+            Keyboards::mahallas($region),
+        );
+    }
+
+    private function receiveMahallaSearch(Participant $p, string $text): void
+    {
+        $region = $p->region;
+        $query = $this->searchKey($text);
+
+        if ($region === null || mb_strlen($query) < 2) {
+            $this->askMahalla($p);
+
+            return;
+        }
+
+        $matches = $region->mahallas()->active()->orderBy('name')->get(['id', 'name'])
+            ->filter(fn (Mahalla $m) => str_contains($this->searchKey($m->name), $query))
+            ->values();
+
+        $exact = $matches->first(fn (Mahalla $m) => $this->searchKey($m->name) === $query);
+        if ($exact !== null || $matches->count() === 1) {
+            $mahalla = $exact ?? $matches->first();
+            $this->chooseMahalla($p, $mahalla);
+            $this->say($p, '🏘 Mahalla: <b>'.e($mahalla->name).'</b>');
+            $this->askAddress($p);
+
+            return;
+        }
+
+        if ($matches->isEmpty()) {
+            $this->say($p, '«'.e($text)."» bo'yicha mahalla topilmadi. Boshqacha yozib ko'ring yoki ro'yxatdan tanlang:", Keyboards::mahallas($region));
+
+            return;
+        }
+
+        $this->say($p, "Topilgan mahallalar ({$matches->count()} ta). Keraklisini tanlang:", Keyboards::mahallas($region, list: $matches));
+    }
+
+    private function receiveMahallaOther(Participant $p, string $text): void
+    {
+        if (mb_strlen($text) < 2 || mb_strlen($text) > 150 || str_starts_with($text, '/')) {
+            $this->say($p, 'Mahalla nomini yozing (2–150 belgi).');
+
+            return;
+        }
+
+        $p->update(['mahalla_id' => null, 'mahalla_name' => $text, 'step' => ParticipantStep::Address]);
+        $this->askAddress($p);
+    }
+
+    private function chooseMahalla(Participant $p, Mahalla $mahalla): void
+    {
+        $p->update(['mahalla_id' => $mahalla->id, 'mahalla_name' => $mahalla->name, 'step' => ParticipantStep::Address]);
+    }
+
+    /** Qidiruv uchun: kichik harf, apostrof/tire/bo'shliqlarsiz. */
+    private function searchKey(string $value): string
+    {
+        return (string) preg_replace("/[\s'‘’ʻʼ`\-.\"«»“”]+/u", '', mb_strtolower($value));
     }
 
     private function askAddress(Participant $p): void
     {
-        $this->say($p, "4️⃣ <b>Mahalla va ko'cha nomini</b> yozing (100 belgigacha).\n\n<i>Masalan: Bog'ishamol MFY, Navoiy ko'chasi</i>");
+        $this->say($p, "<b>6/12.</b> <b>Ko'cha nomi va uy raqamini</b> yozing (100 belgigacha).\n\n<i>Masalan: Navoiy ko'chasi, 15-uy</i>");
     }
 
     private function receiveAddress(Participant $p, string $text): void
@@ -258,7 +487,7 @@ class BotFlow
 
     private function askSchool(Participant $p): void
     {
-        $this->say($p, "5️⃣ O'qiyotgan <b>maktabingiz raqamini</b> yozing.\n\n<i>Masalan: 12</i>");
+        $this->say($p, "<b>7/12.</b> O'qiyotgan <b>maktabingiz raqamini</b> yozing.\n\n<i>Masalan: 12</i>");
     }
 
     private function receiveSchool(Participant $p, string $text): void
@@ -278,14 +507,78 @@ class BotFlow
 
     private function askGrade(Participant $p): void
     {
-        $this->say($p, "6️⃣ <b>Nechanchi sinfda</b> o'qiysiz?", Keyboards::grades());
+        $this->say($p, "<b>8/12.</b> <b>Nechanchi sinfda</b> o'qiysiz?", Keyboards::grades());
+    }
+
+    private function askFootballClub(Participant $p): void
+    {
+        $this->say($p, "<b>9/12.</b> <b>Futbol to'garagi yoki futbol maktabiga</b> borasizmi?", Keyboards::yesNo('club'));
+    }
+
+    private function receiveFootballClubName(Participant $p, string $text): void
+    {
+        if (mb_strlen($text) < 2 || mb_strlen($text) > 150 || str_starts_with($text, '/')) {
+            $this->say($p, "To'garak yoki maktab nomini yozing (2–150 belgi).");
+
+            return;
+        }
+
+        $p->update(['football_club' => $text, 'step' => ParticipantStep::Disability]);
+        $this->askDisability($p);
+    }
+
+    private function askDisability(Participant $p): void
+    {
+        $this->say($p, '<b>10/12.</b> <b>Nogironligingiz</b> bormi?', Keyboards::yesNo('disability'));
+    }
+
+    private function receiveDisabilityType(Participant $p, string $text): void
+    {
+        if (mb_strlen($text) < 2 || mb_strlen($text) > 150 || str_starts_with($text, '/')) {
+            $this->say($p, 'Nogironlik turini tanlang yoki qisqacha yozing:', Keyboards::disabilityTypes());
+
+            return;
+        }
+
+        $p->update(['disability_type' => $text, 'step' => ParticipantStep::Photo]);
+        $this->askPhoto($p);
+    }
+
+    private function askPhoto(Participant $p): void
+    {
+        $this->say(
+            $p,
+            "<b>11/12.</b> 📸 <b>Yuzingiz aniq ko'rinadigan rasmingizni</b> yuboring (selfi).\n\nRasm faqat tashkilotchilarga ko'rinadi, hakamlarga ko'rsatilmaydi.",
+            Keyboards::remove(),
+        );
+    }
+
+    private function receivePhoto(Participant $p, Message $message): void
+    {
+        $fileId = null;
+
+        if ($message->photo) {
+            $fileId = end($message->photo)->file_id; // eng katta o'lcham
+        } elseif ($message->document && str_starts_with((string) $message->document->mime_type, 'image/')) {
+            $fileId = $message->document->file_id;
+        }
+
+        if ($fileId === null) {
+            $this->say($p, '📸 Iltimos, <b>rasm</b> yuboring: kamera yoki galereyadan.');
+
+            return;
+        }
+
+        $p->update(['photo_file_id' => $fileId, 'photo_path' => null, 'step' => ParticipantStep::Phone]);
+        DownloadParticipantPhoto::dispatch($p->id);
+        $this->askPhone($p);
     }
 
     private function askPhone(Participant $p): void
     {
         $this->say(
             $p,
-            "7️⃣ <b>Aloqa uchun telefon raqam</b> yuboring — o'zingizning yoki ota-onangizning raqami.\n\nRaqamni yozing yoki pastdagi tugmani bosing. Bu raqamga SMS-kod keladi.",
+            "<b>12/12.</b> <b>Aloqa uchun telefon raqam</b> yuboring — o'zingizning yoki ota-onangizning raqami.\n\nPastdagi tugmani bosing yoki raqamni yozing.",
             Keyboards::phone(),
         );
     }
@@ -300,46 +593,12 @@ class BotFlow
             return;
         }
 
-        $p->update(['phone' => $phone, 'step' => ParticipantStep::SmsCode]);
-        $this->sendSmsCode($p);
-    }
+        // O'z kontaktini tugma orqali ulashsa, raqam Telegram tomonidan tasdiqlangan hisoblanadi.
+        $contact = $message->contact;
+        $ownContact = $contact !== null && $contact->user_id !== null && $contact->user_id === $message->from?->id;
 
-    private function sendSmsCode(Participant $p): void
-    {
-        $result = $this->verification->send($p);
-
-        match ($result) {
-            'sent' => $this->say(
-                $p,
-                '8️⃣ <b>'.Phone::format($p->phone)."</b> raqamiga SMS-kod yubordik.\n\nKodni shu yerga yozing (".PhoneVerification::CODE_TTL_MINUTES.' daqiqa amal qiladi).',
-                Keyboards::smsCode(),
-            ),
-            'too_soon' => $this->say($p, '⏳ Yangi kodni '.$this->verification->secondsUntilResend($p).' soniyadan so\'ng so\'rashingiz mumkin.', Keyboards::smsCode()),
-            'limit' => $this->say($p, "⚠️ Bugun SMS so'rash limiti tugadi. Ertaga qayta urinib ko'ring yoki raqamni o'zgartiring.", Keyboards::smsCode()),
-        };
-    }
-
-    private function receiveSmsCode(Participant $p, string $text): void
-    {
-        if ($text === Keyboards::RESEND_CODE) {
-            $this->sendSmsCode($p);
-
-            return;
-        }
-
-        if ($text === Keyboards::CHANGE_PHONE) {
-            $p->update(['step' => ParticipantStep::Phone]);
-            $this->askPhone($p);
-
-            return;
-        }
-
-        match ($this->verification->verify($p, $text)) {
-            'ok' => $this->completeRegistration($p),
-            'invalid' => $this->say($p, "❌ Kod noto'g'ri. Qayta kiriting.", Keyboards::smsCode()),
-            'expired' => $this->say($p, '⌛ Kod muddati tugagan. «'.Keyboards::RESEND_CODE.'» tugmasini bosing.', Keyboards::smsCode()),
-            'too_many' => $this->say($p, "⚠️ Juda ko'p noto'g'ri urinish. «".Keyboards::RESEND_CODE.'» tugmasi orqali yangi kod oling.', Keyboards::smsCode()),
-        };
+        $p->update(['phone' => $phone, 'phone_verified_at' => $ownContact ? now() : null]);
+        $this->completeRegistration($p);
     }
 
     private function completeRegistration(Participant $p): void
@@ -348,13 +607,7 @@ class BotFlow
         $p->update(['step' => ParticipantStep::Menu, 'registered_at' => now()]);
         ActivityLog::record('participant', $p->id, 'registered', $p);
 
-        $this->say(
-            $p,
-            "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!\n\n🆔 Sizning ID raqamingiz: <b>{$p->displayId()}</b>\n\n"
-            ."Videolaringiz komissiyaga faqat shu ID raqam bilan ko'rsatiladi — ism-familiyangiz hakamlarga ko'rinmaydi.",
-            Keyboards::mainMenu(),
-        );
-
+        // Tabrik xabari yo'q: darhol birinchi topshiriq (asosiy menyu bilan) keladi.
         $this->tasks->deliver($p);
     }
 

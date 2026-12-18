@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\Gender;
 use App\Enums\ParticipantStep;
 use App\Enums\SubmissionStatus;
+use App\Support\AgeGroup;
 use App\Support\BlindIndex;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,11 +18,13 @@ class Participant extends Model
     protected $fillable = [
         'telegram_id', 'chat_id', 'username',
         'last_name', 'first_name', 'patronymic', 'address', 'phone',
-        'birth_year', 'region_id', 'school', 'grade',
+        'birth_year', 'gender', 'region_id', 'mahalla_id', 'mahalla_name', 'school', 'grade',
+        'attends_football_club', 'football_club', 'has_disability', 'disability_type',
+        'photo_file_id', 'photo_path',
         'step', 'current_task_id', 'registered_at', 'phone_verified_at',
     ];
 
-    protected $hidden = ['sms_code_hash', 'search_hashes', 'phone_hash'];
+    protected $hidden = ['search_hashes', 'phone_hash'];
 
     protected function casts(): array
     {
@@ -30,10 +34,12 @@ class Participant extends Model
             'patronymic' => 'encrypted',
             'address' => 'encrypted',
             'phone' => 'encrypted',
+            'disability_type' => 'encrypted',
+            'gender' => Gender::class,
+            'attends_football_club' => 'boolean',
+            'has_disability' => 'boolean',
             'search_hashes' => 'array',
             'step' => ParticipantStep::class,
-            'sms_code_expires_at' => 'datetime',
-            'sms_last_sent_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'registered_at' => 'datetime',
             'total_score' => 'decimal:2',
@@ -47,6 +53,9 @@ class Participant extends Model
             if ($p->isDirty(['last_name', 'first_name', 'patronymic'])) {
                 $p->search_hashes = BlindIndex::forWords([$p->last_name, $p->first_name, $p->patronymic]);
             }
+            if ($p->isDirty('grade')) {
+                $p->age_group = AgeGroup::fromGrade($p->grade);
+            }
             if ($p->isDirty('phone')) {
                 $p->phone_hash = $p->phone ? BlindIndex::hash($p->phone) : null;
             }
@@ -56,6 +65,11 @@ class Participant extends Model
     public function region(): BelongsTo
     {
         return $this->belongsTo(Region::class);
+    }
+
+    public function mahalla(): BelongsTo
+    {
+        return $this->belongsTo(Mahalla::class);
     }
 
     public function currentTask(): BelongsTo

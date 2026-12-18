@@ -8,6 +8,7 @@ use App\Models\Score;
 use App\Models\Submission;
 use App\Services\ScoringService;
 use App\Services\SubmissionVideoStore;
+use App\Support\Phone;
 use App\Support\Settings;
 use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
@@ -17,6 +18,7 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\KeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardMarkup;
+use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardRemove;
 use Throwable;
 
 /**
@@ -37,13 +39,19 @@ class JudgeFlow
         $judge = $this->judge($bot);
 
         if ($judge === null) {
-            $this->handleLogin($bot, $text);
+            $this->handleRegistration($bot);
+
+            return;
+        }
+
+        if (! $judge->isApproved()) {
+            $bot->sendMessage("⏳ So'rovingiz admin tomonidan ko'rib chiqilmoqda. Tasdiqlangach shu yerga xabar keladi.", reply_markup: ReplyKeyboardRemove::make(true));
 
             return;
         }
 
         if (! $judge->is_active) {
-            $bot->sendMessage("⛔ Sizning hakamlik huquqingiz to'xtatilgan. Bosh admin bilan bog'laning.");
+            $bot->sendMessage("⛔ Hakamlik huquqingiz vaqtincha to'xtatilgan.", reply_markup: ReplyKeyboardRemove::make(true));
 
             return;
         }
@@ -71,6 +79,7 @@ class JudgeFlow
             'already' => 'Bu videoni allaqachon baholagansiz',
             'closed' => 'Bu video baholash yakunlangan yoki qaytarilgan',
             'invalid' => "Ball noto'g'ri",
+            'forbidden' => "Sizda baholash huquqi yo'q",
         }, show_alert: $result !== 'ok');
 
         if ($result === 'ok' || $result === 'already' || $result === 'closed') {
@@ -97,35 +106,55 @@ class JudgeFlow
         $this->sendNext($bot, $judge);
     }
 
-    private function handleLogin(Nutgram $bot, string $text): void
+    /**
+     * Notanish foydalanuvchi: telefon raqamini (faqat o'zinikini) yuborsa, hakamlik
+     * so'rovi yaratiladi va admin tasdiqlashini kutadi.
+     */
+    private function handleRegistration(Nutgram $bot): void
     {
         $user = $bot->user();
+        $contact = $bot->message()?->contact;
 
-        if ($text === '' || str_starts_with($text, '/start')) {
-            $bot->sendMessage("👨‍⚖️ Hakamlar komissiyasi boti.\n\nKirish uchun bosh admin bergan <b>ulanish kodini</b> yozing.\n<i>Masalan: AB12-CD34</i>", parse_mode: ParseMode::HTML);
+        if ($user === null) {
+            return;
+        }
+
+        if ($contact === null) {
+            $bot->sendMessage(
+                text: "👨‍⚖️ <b>Hakamlar komissiyasi boti</b>\n\nHakam sifatida ro'yxatdan o'tish uchun pastdagi tugma orqali telefon raqamingizni yuboring.",
+                parse_mode: ParseMode::HTML,
+                reply_markup: self::phoneKeyboard(),
+            );
 
             return;
         }
 
-        $judge = Judge::findByInviteCode($text);
-
-        if ($judge === null || $judge->telegram_id !== null || $user === null) {
-            $bot->sendMessage("❌ Kod noto'g'ri yoki allaqachon ishlatilgan. Bosh admindan yangi kod so'rang.");
+        if ($contact->user_id !== $user->id) {
+            $bot->sendMessage("Iltimos, o'zingizning raqamingizni pastdagi tugma orqali yuboring.", reply_markup: self::phoneKeyboard());
 
             return;
         }
 
+        $judge = new Judge(['name' => trim($user->first_name.' '.($user->last_name ?? '')) ?: 'Hakam']);
         $judge->forceFill([
             'telegram_id' => $user->id,
             'chat_id' => $bot->chatId(),
+            'phone' => Phone::normalize($contact->phone_number) ?? preg_replace('/\D+/', '', $contact->phone_number),
+            'username' => $user->username,
             'joined_at' => now(),
-            'last_active_at' => now(),
-            'invite_code_hash' => null,
         ])->save();
-        ActivityLog::record('judge', $judge->id, 'judge_joined', $judge);
+        ActivityLog::record('judge', $judge->id, 'judge_requested', $judge);
 
-        $bot->sendMessage('✅ Xush kelibsiz, '.e($judge->name)."! Siz komissiya a'zosi sifatida ulandingiz.", parse_mode: ParseMode::HTML);
-        $this->sendMenu($bot, $judge);
+        $bot->sendMessage(
+            "✅ So'rovingiz qabul qilindi.\n\nAdmin tasdiqlagandan so'ng shu yerga xabar keladi va videolarni baholashingiz mumkin bo'ladi.",
+            reply_markup: ReplyKeyboardRemove::make(true),
+        );
+    }
+
+    private static function phoneKeyboard(): ReplyKeyboardMarkup
+    {
+        return ReplyKeyboardMarkup::make(resize_keyboard: true, one_time_keyboard: true)
+            ->addRow(KeyboardButton::make('📱 Telefon raqamni yuborish', request_contact: true));
     }
 
     private function sendMenu(Nutgram $bot, Judge $judge): void
@@ -239,6 +268,6 @@ class JudgeFlow
     {
         $judge = $this->judge($bot);
 
-        return $judge?->is_active ? $judge : null;
+        return $judge?->canJudge() ? $judge : null;
     }
 }

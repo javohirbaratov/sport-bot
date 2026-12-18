@@ -17,6 +17,8 @@ interface Settings {
     contact_usernames: string[];
     appeal_text: string;
     welcome_text: string;
+    report_time: string;
+    report_chat_id: string;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Platforma sozlamalari', href: '/platform-settings' }];
@@ -132,6 +134,38 @@ export default function PlatformSettings({ settings }: { settings: Settings }) {
                     <CardContent className="grid gap-2">
                         <Textarea rows={4} value={form.data.welcome_text} onChange={(e) => form.setData('welcome_text', e.target.value)} />
                         <InputError message={form.errors.welcome_text} />
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Kunlik hisobot</CardTitle>
+                        <CardDescription>
+                            Har kuni shu vaqtda tuman va mahalla kesimidagi statistika Excel fayl sifatida tayyorlanadi (Statistika bo'limidagi
+                            arxiv). Chat ID kiritilsa, fayl Telegram orqali ham yuboriladi: botni guruhga qo'shing va guruh ID sini yozing.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                            <Label htmlFor="report_time">Vaqti</Label>
+                            <Input
+                                id="report_time"
+                                type="time"
+                                value={form.data.report_time}
+                                onChange={(e) => form.setData('report_time', e.target.value)}
+                            />
+                            <InputError message={form.errors.report_time} />
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="report_chat_id">Telegram chat ID (ixtiyoriy)</Label>
+                            <Input
+                                id="report_chat_id"
+                                value={form.data.report_chat_id ?? ''}
+                                onChange={(e) => form.setData('report_chat_id', e.target.value)}
+                                placeholder="-1001234567890"
+                            />
+                            <InputError message={form.errors.report_chat_id} />
+                        </div>
                     </CardContent>
                 </Card>
 

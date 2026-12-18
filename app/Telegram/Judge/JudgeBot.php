@@ -18,6 +18,9 @@ class JudgeBot
 {
     public const BINDING = 'judge.bot';
 
+    /** routes/telegram.php shu nom bilan yaratilgan botni o'tkazib yuboradi. */
+    public const NAME = 'judge';
+
     public static function make(Application $app): Nutgram
     {
         $config = new Configuration(
@@ -26,6 +29,7 @@ class JudgeBot
             cache: $app->get(Cache::class),
             logger: $app->get(LoggerInterface::class)->channel(config('nutgram.log_channel', 'null')),
             pollingTimeout: 10,
+            botName: self::NAME,
         );
 
         if ($app->runningUnitTests()) {

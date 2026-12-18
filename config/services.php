@@ -35,17 +35,6 @@ return [
         ],
     ],
 
-    // SMS tasdiqlash: SMS_DRIVER=log (lokal, kod logga yoziladi) yoki eskiz
-    'sms' => [
-        'driver' => env('SMS_DRIVER', 'log'),
-    ],
-
-    'eskiz' => [
-        'email' => env('ESKIZ_EMAIL'),
-        'password' => env('ESKIZ_PASSWORD'),
-        'from' => env('ESKIZ_FROM', '4546'),
-    ],
-
     // Hakamlar (komissiya) uchun alohida Telegram-bot
     'judge_bot' => [
         'token' => env('JUDGE_TELEGRAM_TOKEN'),

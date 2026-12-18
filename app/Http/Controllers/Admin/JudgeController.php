@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Judge;
+use App\Support\Phone;
+use App\Telegram\Judge\JudgeNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,12 +33,20 @@ class JudgeController extends Controller
             ->keyBy('judge_id');
 
         return Inertia::render('judges/index', [
-            'judges' => Judge::query()->orderBy('name')->get()->map(fn (Judge $j) => [
+            'pending' => Judge::query()->pending()->oldest()->get()->map(fn (Judge $j) => [
                 'id' => $j->id,
                 'name' => $j->name,
+                'phone' => $j->phone ? Phone::format($j->phone) : null,
+                'username' => $j->username,
+                'requested_at' => $j->created_at?->toIso8601String(),
+            ]),
+            'judges' => Judge::query()->whereNotNull('approved_at')->orderBy('name')->get()->map(fn (Judge $j) => [
+                'id' => $j->id,
+                'name' => $j->name,
+                'phone' => $j->phone ? Phone::format($j->phone) : null,
+                'username' => $j->username,
                 'is_active' => $j->is_active,
-                'connected' => $j->telegram_id !== null,
-                'has_pending_code' => $j->invite_code_hash !== null,
+                'approved_at' => $j->approved_at?->toIso8601String(),
                 'joined_at' => $j->joined_at?->toIso8601String(),
                 'last_active_at' => $j->last_active_at?->toIso8601String(),
                 'scores_count' => (int) ($stats[$j->id]->scores_count ?? 0),
@@ -48,17 +58,35 @@ class JudgeController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function approve(Request $request, Judge $judge, JudgeNotifier $notifier): RedirectResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:100']], [], ['name' => 'ism']);
-        $judge = Judge::query()->create($data);
-        $code = $judge->issueInviteCode();
-        ActivityLog::record('user', $request->user()->id, 'judge_created', $judge);
+        abort_if($judge->isApproved(), 409, 'Allaqachon tasdiqlangan.');
 
-        return back()->with('invite', ['judge' => $judge->name, 'code' => $code]);
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']], [], ['name' => 'ism']);
+        $judge->forceFill([
+            'name' => $data['name'],
+            'approved_at' => now(),
+            'approved_by' => $request->user()->id,
+            'is_active' => true,
+        ])->save();
+        ActivityLog::record('user', $request->user()->id, 'judge_approved', $judge);
+        $notifier->approved($judge);
+
+        return back()->with('success', "{$judge->name} hakam sifatida tasdiqlandi. Unga botda xabar yuborildi.");
     }
 
-    public function update(Request $request, Judge $judge): RedirectResponse
+    public function reject(Request $request, Judge $judge, JudgeNotifier $notifier): RedirectResponse
+    {
+        abort_if($judge->isApproved(), 409, 'Tasdiqlangan hakamni rad etib bo\'lmaydi.');
+
+        ActivityLog::record('user', $request->user()->id, 'judge_rejected', $judge, ['name' => $judge->name, 'phone' => $judge->phone]);
+        $notifier->rejected($judge);
+        $judge->delete();
+
+        return back()->with('success', "So'rov rad etildi.");
+    }
+
+    public function update(Request $request, Judge $judge, JudgeNotifier $notifier): RedirectResponse
     {
         $judge->update($request->validate([
             'name' => ['required', 'string', 'max:100'],
@@ -66,17 +94,11 @@ class JudgeController extends Controller
         ], [], ['name' => 'ism']));
         ActivityLog::record('user', $request->user()->id, 'judge_updated', $judge, ['is_active' => $judge->is_active]);
 
+        if ($judge->wasChanged('is_active') && $judge->isApproved()) {
+            $judge->is_active ? $notifier->activated($judge) : $notifier->deactivated($judge);
+        }
+
         return back()->with('success', 'Hakam saqlandi.');
-    }
-
-    /** Yangi ulanish kodi: eski Telegram akkaunt uziladi, hakam yangi kod bilan qayta ulanadi. */
-    public function regenerateCode(Request $request, Judge $judge): RedirectResponse
-    {
-        $judge->forceFill(['telegram_id' => null, 'chat_id' => null, 'joined_at' => null])->save();
-        $code = $judge->issueInviteCode();
-        ActivityLog::record('user', $request->user()->id, 'judge_code_regenerated', $judge);
-
-        return back()->with('invite', ['judge' => $judge->name, 'code' => $code]);
     }
 
     public function destroy(Request $request, Judge $judge): RedirectResponse

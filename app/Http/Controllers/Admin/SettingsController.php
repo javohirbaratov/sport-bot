@@ -27,14 +27,19 @@ class SettingsController extends Controller
             'contact_usernames.*' => ['string', 'regex:/^@?[A-Za-z0-9_]{5,32}$/'],
             'appeal_text' => ['required', 'string', 'max:1000'],
             'welcome_text' => ['required', 'string', 'max:2000'],
+            'report_time' => ['required', 'date_format:H:i'],
+            'report_chat_id' => ['nullable', 'string', 'regex:/^(-?\d{5,20}|@[A-Za-z0-9_]{5,32})$/'],
         ], [
+            'report_chat_id.regex' => "Chat ID raqam (masalan -1001234567890) yoki @kanal_nomi bo'lishi kerak.",
             'contact_usernames.*.regex' => "Telegram username noto'g'ri: 5–32 ta lotin harfi, raqam yoki _.",
             'score_max.gt' => "Maksimal ball minimal baldan katta bo'lishi kerak.",
         ], [
             'score_min' => 'minimal ball', 'score_max' => 'maksimal ball',
             'judges_per_submission' => 'hakamlar soni', 'appeal_text' => 'apellyatsiya matni', 'welcome_text' => 'kirish matni',
+            'report_time' => 'hisobot vaqti', 'report_chat_id' => 'hisobot chati',
         ]);
 
+        $data['report_chat_id'] = trim((string) ($data['report_chat_id'] ?? ''));
         $data['contact_usernames'] = array_values(array_map(fn ($u) => ltrim($u, '@'), $data['contact_usernames']));
         Settings::put($data);
         ActivityLog::record('user', $request->user()->id, 'settings_updated', null, $data);

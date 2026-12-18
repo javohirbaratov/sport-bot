@@ -6,14 +6,18 @@ use App\Exports\ParticipantsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Presenters\ParticipantPresenter;
 use App\Models\ActivityLog;
+use App\Models\Mahalla;
 use App\Models\Participant;
 use App\Models\Region;
 use App\Models\Submission;
 use App\Queries\ParticipantQuery;
+use App\Services\ParticipantPhotoStore;
+use App\Support\AgeGroup;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ParticipantController extends Controller
@@ -33,9 +37,31 @@ class ParticipantController extends Controller
                     'submissions_count' => $p->submissions_count,
                 ]),
             'regions' => Region::query()->ordered()->get(['id', 'name']),
+            'mahallas' => $filters['region']
+                ? Mahalla::query()->where('region_id', $filters['region'])->orderBy('name')->get(['id', 'name'])
+                : [],
+            'ageGroups' => AgeGroup::options(),
             'filters' => $filters,
             'canSeePersonal' => $user->canSeePersonalData(),
         ]);
+    }
+
+    /** O'quvchi rasmi — faqat bosh admin (shaxsiy ma'lumot). */
+    public function photo(Request $request, Participant $participant, ParticipantPhotoStore $store): BinaryFileResponse|\Illuminate\Http\Response
+    {
+        abort_unless($request->user()->canSeePersonalData(), 403);
+
+        try {
+            $path = $store->ensureDownloaded($participant);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response("Rasmni Telegram'dan yuklab bo'lmadi.", 502);
+        }
+
+        abort_if($path === null, 404);
+
+        return response()->file($path, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     public function show(Request $request, Participant $participant): Response

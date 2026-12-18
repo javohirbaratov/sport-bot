@@ -30,7 +30,8 @@ class ParticipantsExport
             $personal = $this->viewer->canSeePersonalData();
 
             $header = ['ID', ...($personal ? ['Familiya', 'Ism', 'Otasining ismi', 'Telefon', 'Manzil'] : []),
-                'Tug\'ilgan yil', 'Hudud', 'Maktab', 'Sinf'];
+                'Tug\'ilgan yil', 'Jinsi', 'Hudud', 'Mahalla', 'Maktab', 'Sinf', 'Yosh guruhi', 'Futbol to\'garagi',
+                ...($personal ? ['Nogironlik'] : [])];
             foreach ($stages as $stage) {
                 $header[] = "{$stage->number}-bosqich ball";
             }
@@ -48,7 +49,11 @@ class ParticipantsExport
                         if ($personal) {
                             array_push($values, $p->last_name, $p->first_name, $p->patronymic, $row['phone'], $p->address);
                         }
-                        array_push($values, $p->birth_year, $row['region'], $p->school, $p->grade);
+                        array_push($values, $p->birth_year, $row['gender_label'], $row['region'], $row['mahalla'], $p->school, $p->grade,
+                            $row['age_group_label'], $p->attends_football_club ? ($p->football_club ?: 'Ha') : 'Yo\'q');
+                        if ($personal) {
+                            $values[] = $p->has_disability ? ($p->disability_type ?: 'Ha') : 'Yo\'q';
+                        }
 
                         foreach ($stages as $stage) {
                             $values[] = round((float) $p->submissions->filter(fn ($s) => $s->task->stage_id === $stage->id)->sum('final_score'), 2);

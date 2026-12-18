@@ -20,6 +20,7 @@ export interface NavItem {
     url: string;
     icon?: LucideIcon | null;
     isActive?: boolean;
+    badge?: number;
 }
 
 export interface SharedData {
@@ -27,6 +28,7 @@ export interface SharedData {
     quote: { message: string; author: string };
     auth: Auth;
     flash: Flash;
+    pendingJudges: number;
     [key: string]: unknown;
 }
 
@@ -44,7 +46,6 @@ export interface User {
 export interface Flash {
     success: string | null;
     error: string | null;
-    invite: { judge: string; code: string } | null;
 }
 
 export interface Paginated<T> {
@@ -71,8 +72,14 @@ export interface ParticipantRow {
     phone: string | null;
     birth_year: number | null;
     region: string | null;
+    mahalla: string | null;
     school: string | null;
     grade: number | null;
+    age_group: number | null;
+    age_group_label: string | null;
+    gender: 'male' | 'female' | null;
+    gender_label: string | null;
+    attends_football_club: boolean | null;
     total_score: number;
     registered_at: string | null;
     step: string;
@@ -86,6 +93,10 @@ export interface ParticipantProfile extends ParticipantRow {
     address: string | null;
     username: string | null;
     telegram_id: number | null;
+    football_club: string | null;
+    has_disability: boolean | null;
+    disability_type: string | null;
+    has_photo: boolean;
     phone_verified_at: string | null;
     created_at: string | null;
 }

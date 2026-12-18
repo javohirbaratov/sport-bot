@@ -10,16 +10,26 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 /**
- * Ishtirokchilar ro'yxati filtrlari (TZ 5-bo'lim): hudud, maktab, sinf,
+ * Ishtirokchilar ro'yxati filtrlari (TZ 5-bo'lim + qo'shimcha takliflar): hudud, mahalla,
+ * yosh guruhi, jins, to'garak, nogironlik (faqat bosh admin), maktab, sinf,
  * qidiruv va TOP-reyting bo'yicha saralash. Jadval va eksport bir xil filtrdan foydalanadi.
  */
 class ParticipantQuery
 {
-    /** @return array{region: ?int, school: ?string, grade: ?int, search: ?string, sort: string} */
+    /** @return array<string, mixed> */
     public static function filters(Request $request): array
     {
+        $bool = fn (string $key) => match ($request->string($key)->toString()) {
+            'yes' => 'yes', 'no' => 'no', default => null,
+        };
+
         return [
             'region' => $request->integer('region') ?: null,
+            'mahalla' => $request->integer('mahalla') ?: null,
+            'age_group' => in_array($request->integer('age_group'), [1, 2, 3, 4], true) ? $request->integer('age_group') : null,
+            'gender' => in_array($request->string('gender')->toString(), ['male', 'female'], true) ? $request->string('gender')->toString() : null,
+            'club' => $bool('club'),
+            'disability' => $request->user()?->canSeePersonalData() ? $bool('disability') : null,
             'school' => trim((string) $request->string('school')) ?: null,
             'grade' => $request->integer('grade') ?: null,
             'search' => trim((string) $request->string('search')) ?: null,
@@ -27,13 +37,18 @@ class ParticipantQuery
         ];
     }
 
-    /** @param  array{region: ?int, school: ?string, grade: ?int, search: ?string, sort: string}  $f */
+    /** @param  array<string, mixed>  $f */
     public static function build(array $f, User $viewer): Builder
     {
         $q = Participant::query()
             ->with('region:id,name')
             ->whereNotNull('registered_at')
             ->when($f['region'], fn ($q, $v) => $q->where('region_id', $v))
+            ->when($f['mahalla'] ?? null, fn ($q, $v) => $q->where('mahalla_id', $v))
+            ->when($f['age_group'] ?? null, fn ($q, $v) => $q->where('age_group', $v))
+            ->when($f['gender'] ?? null, fn ($q, $v) => $q->where('gender', $v))
+            ->when($f['club'] ?? null, fn ($q, $v) => $q->where('attends_football_club', $v === 'yes'))
+            ->when($viewer->canSeePersonalData() ? ($f['disability'] ?? null) : null, fn ($q, $v) => $q->where('has_disability', $v === 'yes'))
             ->when($f['school'], fn ($q, $v) => $q->where('school', $v))
             ->when($f['grade'], fn ($q, $v) => $q->where('grade', $v))
             ->when($f['search'], fn ($q, $term) => self::search($q, $term, $viewer));

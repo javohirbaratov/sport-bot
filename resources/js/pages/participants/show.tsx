@@ -40,19 +40,43 @@ export default function ParticipantShow({ participant: p, submissions, appeals }
                     <CardHeader>
                         <CardTitle>Anketa</CardTitle>
                     </CardHeader>
-                    <CardContent>
-                        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <CardContent className="flex flex-col gap-6 md:flex-row">
+                        {p.has_photo && (
+                            <a href={`/participants/${p.id}/photo`} target="_blank" rel="noreferrer" className="shrink-0">
+                                <img
+                                    src={`/participants/${p.id}/photo`}
+                                    alt="O'quvchi rasmi"
+                                    className="bg-muted size-36 rounded-lg border object-cover"
+                                />
+                            </a>
+                        )}
+                        <dl className="grid flex-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                             <Field label="Familiya" value={p.last_name} personal={hidden} />
                             <Field label="Ism" value={p.first_name} personal={hidden} />
                             <Field label="Otasining ismi" value={p.patronymic} personal={hidden} />
                             <Field label="Tug'ilgan yil" value={p.birth_year} />
-                            <Field label="Hudud" value={p.region} />
-                            <Field label="Manzil (mahalla, ko'cha)" value={p.address} personal={hidden} />
+                            <Field label="Jinsi" value={p.gender_label} />
+                            <Field label="Tuman / shahar" value={p.region} />
+                            <Field label="Mahalla" value={p.mahalla} />
+                            <Field label="Manzil (ko'cha, uy)" value={p.address} personal={hidden} />
                             <Field label="Maktab" value={p.school} />
                             <Field label="Sinf" value={p.grade ? `${p.grade}-sinf` : null} />
+                            <Field label="Yosh guruhi" value={p.age_group_label} />
+                            <Field
+                                label="Futbol to'garagi / maktabi"
+                                value={p.attends_football_club === null ? null : p.attends_football_club ? p.football_club || 'Ha' : "Yo'q"}
+                            />
+                            <Field
+                                label="Nogironlik"
+                                value={p.has_disability === null ? null : p.has_disability ? p.disability_type || 'Ha' : "Yo'q"}
+                                personal={hidden}
+                            />
                             <Field label="Telefon" value={p.phone} personal={hidden} />
                             <Field label="Telegram" value={p.username ? `@${p.username}` : p.telegram_id} personal={hidden} />
-                            <Field label="Telefon tasdiqlangan" value={formatDateTime(p.phone_verified_at)} />
+                            <Field
+                                label="Raqam Telegram orqali tasdiqlangan"
+                                value={p.phone_verified_at ? formatDateTime(p.phone_verified_at) : 'Yo‘q (qo‘lda yozilgan)'}
+                            />
                             <Field label="Ro'yxatdan o'tgan" value={formatDateTime(p.registered_at)} />
                         </dl>
                     </CardContent>

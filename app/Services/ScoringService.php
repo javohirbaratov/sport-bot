@@ -24,6 +24,10 @@ class ScoringService
     /** Hakam uchun navbatdagi baholanmagan video (va uni shu hakamga vaqtincha band qiladi). */
     public function next(Judge $judge): ?Submission
     {
+        if (! $judge->canJudge()) {
+            return null;
+        }
+
         $required = Settings::judgesPerSubmission();
         $skipped = $this->skipped($judge);
 
@@ -55,8 +59,13 @@ class ScoringService
     /**
      * @return 'ok'|'already'|'closed'|'invalid'
      */
+    /** @return 'ok'|'already'|'closed'|'invalid'|'forbidden' */
     public function score(Judge $judge, int $submissionId, int $value): string
     {
+        if (! $judge->canJudge()) {
+            return 'forbidden';
+        }
+
         if ($value < Settings::scoreMin() || $value > Settings::scoreMax()) {
             return 'invalid';
         }

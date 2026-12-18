@@ -15,8 +15,15 @@ import { Head, Link, router } from '@inertiajs/react';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useState } from 'react';
 
+type YesNo = 'yes' | 'no' | null;
+
 interface Filters {
     region: number | null;
+    mahalla: number | null;
+    age_group: number | null;
+    gender: 'male' | 'female' | null;
+    club: YesNo;
+    disability: YesNo;
     school: string | null;
     grade: number | null;
     search: string | null;
@@ -26,13 +33,20 @@ interface Filters {
 interface Props {
     participants: Paginated<ParticipantRow>;
     regions: Option[];
+    mahallas: Option[];
+    ageGroups: { value: number; label: string }[];
     filters: Filters;
     canSeePersonal: boolean;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Ishtirokchilar va reyting', href: '/participants' }];
 
-export default function ParticipantsIndex({ participants, regions, filters, canSeePersonal }: Props) {
+const yesNo = [
+    { value: 'yes', label: 'Ha' },
+    { value: 'no', label: "Yo'q" },
+];
+
+export default function ParticipantsIndex({ participants, regions, mahallas, ageGroups, filters, canSeePersonal }: Props) {
     const [school, setSchool] = useState(filters.school ?? '');
 
     const query = (patch: Partial<Filters>) => cleanQuery({ ...filters, ...patch });
@@ -77,11 +91,53 @@ export default function ParticipantsIndex({ participants, regions, filters, canS
                     />
                     <FilterSelect
                         value={filters.region}
-                        onChange={(v) => apply({ region: v ? Number(v) : null })}
+                        onChange={(v) => apply({ region: v ? Number(v) : null, mahalla: null })}
                         allLabel="Barcha hududlar"
                         options={regions.map((r) => ({ value: r.id, label: r.name }))}
                         className="w-52"
                     />
+                    {filters.region && (
+                        <FilterSelect
+                            value={filters.mahalla}
+                            onChange={(v) => apply({ mahalla: v ? Number(v) : null })}
+                            allLabel="Barcha mahallalar"
+                            options={mahallas.map((m) => ({ value: m.id, label: m.name }))}
+                            className="w-52"
+                        />
+                    )}
+                    <FilterSelect
+                        value={filters.age_group}
+                        onChange={(v) => apply({ age_group: v ? Number(v) : null })}
+                        allLabel="Barcha yosh guruhlari"
+                        options={ageGroups}
+                        className="w-52"
+                    />
+                    <FilterSelect
+                        value={filters.gender}
+                        onChange={(v) => apply({ gender: v as Filters['gender'] })}
+                        allLabel="Jinsi: hammasi"
+                        options={[
+                            { value: 'male', label: "O'g'il bolalar" },
+                            { value: 'female', label: 'Qiz bolalar' },
+                        ]}
+                        className="w-40"
+                    />
+                    <FilterSelect
+                        value={filters.club}
+                        onChange={(v) => apply({ club: v as YesNo })}
+                        allLabel="To'garak: hammasi"
+                        options={yesNo.map((o) => ({ ...o, label: `To'garakka boradi: ${o.label}` }))}
+                        className="w-52"
+                    />
+                    {canSeePersonal && (
+                        <FilterSelect
+                            value={filters.disability}
+                            onChange={(v) => apply({ disability: v as YesNo })}
+                            allLabel="Nogironlik: hammasi"
+                            options={yesNo.map((o) => ({ ...o, label: `Nogironlik: ${o.label}` }))}
+                            className="w-44"
+                        />
+                    )}
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -100,7 +156,7 @@ export default function ParticipantsIndex({ participants, regions, filters, canS
                         value={filters.grade}
                         onChange={(v) => apply({ grade: v ? Number(v) : null })}
                         allLabel="Barcha sinflar"
-                        options={Array.from({ length: 11 }, (_, i) => ({ value: i + 1, label: `${i + 1}-sinf` }))}
+                        options={Array.from({ length: 9 }, (_, i) => ({ value: i + 1, label: `${i + 1}-sinf` }))}
                         className="w-36"
                     />
                     <FilterSelect
@@ -113,7 +169,14 @@ export default function ParticipantsIndex({ participants, regions, filters, canS
                         ]}
                         className="w-40"
                     />
-                    {(filters.region || filters.school || filters.grade || filters.search) && (
+                    {(filters.region ||
+                        filters.age_group ||
+                        filters.gender ||
+                        filters.club ||
+                        filters.disability ||
+                        filters.school ||
+                        filters.grade ||
+                        filters.search) && (
                         <Button variant="ghost" onClick={() => router.get('/participants')}>
                             Tozalash
                         </Button>
@@ -129,7 +192,8 @@ export default function ParticipantsIndex({ participants, regions, filters, canS
                                     <TableHead>ID</TableHead>
                                     <TableHead>F.I.Sh.</TableHead>
                                     <TableHead>Yil</TableHead>
-                                    <TableHead>Hudud</TableHead>
+                                    <TableHead>Jinsi</TableHead>
+                                    <TableHead>Hudud / mahalla</TableHead>
                                     <TableHead>Maktab</TableHead>
                                     <TableHead>Sinf</TableHead>
                                     <TableHead>Telefon</TableHead>
@@ -149,16 +213,23 @@ export default function ParticipantsIndex({ participants, regions, filters, canS
                                         </TableCell>
                                         <TableCell>{canSeePersonal ? p.full_name : <PersonalHidden />}</TableCell>
                                         <TableCell>{p.birth_year ?? '—'}</TableCell>
-                                        <TableCell>{p.region ?? '—'}</TableCell>
+                                        <TableCell>{p.gender === 'male' ? "O'g'il" : p.gender === 'female' ? 'Qiz' : '—'}</TableCell>
+                                        <TableCell>
+                                            <div>{p.region ?? '—'}</div>
+                                            {p.mahalla && <div className="text-muted-foreground text-xs">{p.mahalla}</div>}
+                                        </TableCell>
                                         <TableCell>{p.school ?? '—'}</TableCell>
-                                        <TableCell>{p.grade ?? '—'}</TableCell>
+                                        <TableCell>
+                                            <div>{p.grade ?? '—'}</div>
+                                            {p.age_group && <div className="text-muted-foreground text-xs">{p.age_group}-guruh</div>}
+                                        </TableCell>
                                         <TableCell className="whitespace-nowrap">{canSeePersonal ? p.phone : <PersonalHidden />}</TableCell>
                                         <TableCell className="text-right tabular-nums">{p.submissions_count ?? 0}</TableCell>
                                         <TableCell className="text-right font-semibold tabular-nums">{formatScore(p.total_score)}</TableCell>
                                         <TableCell className="text-muted-foreground">{formatDate(p.registered_at)}</TableCell>
                                     </TableRow>
                                 ))}
-                                {participants.data.length === 0 && <EmptyRow colSpan={11}>Ishtirokchi topilmadi</EmptyRow>}
+                                {participants.data.length === 0 && <EmptyRow colSpan={12}>Ishtirokchi topilmadi</EmptyRow>}
                             </TableBody>
                         </Table>
                     </CardContent>

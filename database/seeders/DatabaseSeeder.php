@@ -10,7 +10,7 @@ class DatabaseSeeder extends Seeder
 {
     /**
      * TZ va taqdimotdagi 3 bosqich hamda namunaviy mashqlar.
-     * Hududlar admin paneldan kiritiladi (lokal sinov uchun: DemoRegionSeeder).
+     * Hududlar va mahallalar: RegionSeeder (Samarqand viloyati).
      * Admin: php artisan admin:create
      */
     public function run(): void
@@ -43,8 +43,6 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        if (app()->isLocal()) {
-            $this->call(DemoRegionSeeder::class);
-        }
+        $this->call(RegionSeeder::class);
     }
 }

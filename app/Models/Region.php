@@ -21,6 +21,11 @@ class Region extends Model
         return $this->hasMany(Participant::class);
     }
 
+    public function mahallas(): HasMany
+    {
+        return $this->hasMany(Mahalla::class);
+    }
+
     public function scopeActive(Builder $q): void
     {
         $q->where('is_active', true);
